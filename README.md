@@ -31,6 +31,7 @@ jobs:
       ts-oauth-client-id: ${{ vars.TS_OAUTH_CLIENT_ID }}
       ts-audience: ${{ vars.TS_AUDIENCE }}
       known-hosts: ${{ vars.FORGE_KNOWN_HOSTS }}
+      # locales: en es   # solo en compilaciones localizadas (ver más abajo)
 ```
 
 Se fija siempre por SHA completo, con la etiqueta en un comentario, para que Dependabot (ecosistema `github-actions`) proponga las versiones nuevas.
@@ -42,13 +43,23 @@ Se fija siempre por SHA completo, con la etiqueta en un comentario, para que Dep
 - **Variables del repositorio:** `TS_OAUTH_CLIENT_ID` y `TS_AUDIENCE` (credencial federada de Tailscale con `tag:ci`, cuyo *subject* es `repo:<propietario>/<repo>:environment:production`) y `FORGE_KNOWN_HOSTS` (línea de `known_hosts` con la clave de host de la Pi).
 - **En la Pi:** `/srv/www/<sitio>/releases` y el sitio en la lista `SITIOS` de `forge-desplegar`.
 
+## Compilaciones localizadas
+
+Con `locales` (idiomas separados por espacios o saltos de línea, por ejemplo `en es`, con guiones y no guiones bajos: `es-419`), la salida tiene una carpeta por idioma (`<dist>/en/`, `<dist>/es/`) y ninguna `index.html` en la raíz, como la i18n de Angular con una compilación por idioma:
+
+- `verify` exige `<dist>/<idioma>/index.html` para cada idioma, en lugar de `<dist>/index.html`.
+- `version.json` sigue en la raíz de la salida.
+- Después de desplegar, las cabeceras de seguridad se comprueban en la página del primer idioma (`https://<dominio>/<idioma>/`), porque la raíz es una redirección.
+
+El servidor tiene que redirigir la raíz `/` a un idioma, y solo la raíz: `/version.json` se sigue sirviendo tal cual. Eso no lo hace este workflow. Sin `locales`, todo funciona como en la v1.0.0.
+
 ## Contrato de scripts de npm
 
 El job `verify` ejecuta estos scripts si existen (`--if-present`), en este orden: `lint`, `lint:styles`, `format:check`, `deps:validate`, `knip`, `type-coverage`, `test:ci`, `i18n:check`. Después, `build` (obligatorio).
 
 ## Qué hace
 
-1. **`verify`** (en PR y en push): `npm ci`, scripts del contrato, compilación y comprobación de la salida (`index.html` presente, sin enlaces simbólicos). Añade `version.json` con el commit y guarda la web como artefacto.
+1. **`verify`** (en PR y en push): `npm ci`, scripts del contrato, compilación y comprobación de la salida (`index.html` presente, o el de cada idioma con `locales`; sin enlaces simbólicos). Añade `version.json` con el commit y guarda la web como artefacto.
 2. **`deploy`** (solo con push a `main`, en el entorno `production`):
    - Entra en la tailnet como nodo efímero con `tag:ci`, sin secretos de Tailscale.
    - Sube la web por `rsync` a `entrante/<sitio>.<commit>/` y después la petición a `peticiones/`. La clave solo puede escribir en `/srv/deploy`: ni leer ni borrar.
