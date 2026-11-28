@@ -17,6 +17,13 @@ on:
         description: URL pública del sitio, para la comprobación después de desplegar
         type: string
         required: true
+      locales:
+        description: >-
+          Idiomas de una compilación localizada, separados por espacios o saltos de línea (por ejemplo
+          "en es"): cada uno en su carpeta <dist>/<idioma>/ y sin index.html en la raíz. Vacío: una sola
+          web en la raíz
+        type: string
+        default: ""
       ts-oauth-client-id:
         description: Client ID de la credencial federada de Tailscale (variable TS_OAUTH_CLIENT_ID)
         type: string
@@ -88,12 +95,28 @@ jobs:
       - name: Comprobar la salida y añadir version.json
         env:
           DIST: ${{ inputs.dist }}
+          LOCALES: ${{ inputs.locales }}
           SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          if [[ ! -f $DIST/index.html ]]; then
-            echo "::error::No existe $DIST/index.html: revisa el parámetro dist"
-            exit 1
+          # Separados por espacios o saltos de línea; read -d '' devuelve 1 al llegar al final.
+          IFS=$' \t\n' read -rd '' -a idiomas <<< "$LOCALES" || true
+          if ((${#idiomas[@]} == 0)); then
+            if [[ ! -f $DIST/index.html ]]; then
+              echo "::error::No existe $DIST/index.html: revisa el parámetro dist"
+              exit 1
+            fi
+          else
+            for idioma in "${idiomas[@]}"; do
+              if [[ ! $idioma =~ ^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$ ]]; then
+                echo "::error::Idioma no válido en locales: $idioma"
+                exit 1
+              fi
+              if [[ ! -f $DIST/$idioma/index.html ]]; then
+                echo "::error::No existe $DIST/$idioma/index.html: revisa los parámetros dist y locales"
+                exit 1
+              fi
+            done
           fi
           if [[ -n $(find "$DIST" -type l) ]]; then
             echo "::error::La salida contiene enlaces simbólicos"
@@ -205,10 +228,15 @@ jobs:
       - name: Comprobar desde Internet
         env:
           URL: ${{ inputs.url }}
+          LOCALES: ${{ inputs.locales }}
           SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           url=${URL%/}
+          # Con idiomas, la raíz es una redirección: las cabeceras se miran en la página del primero.
+          # Separados por espacios o saltos de línea; read -d '' devuelve 1 al llegar al final.
+          IFS=$' \t\n' read -rd '' -a idiomas <<< "$LOCALES" || true
+          pagina="$url/${idiomas[0]:+${idiomas[0]}/}"
           intentos=30
           for ((i = 1; i <= intentos; i++)); do
             # El parámetro distinto en cada intento evita respuestas en caché de Cloudflare.
@@ -223,7 +251,7 @@ jobs:
             fi
             sleep 5
           done
-          cabeceras=$(curl -fsS --max-time 10 -o /dev/null -D - "$url/")
+          cabeceras=$(curl -fsS --max-time 10 -o /dev/null -D - "$pagina")
           fallo=0
           for c in 'x-content-type-options: nosniff' 'x-frame-options: deny' 'referrer-policy: strict-origin-when-cross-origin' 'permissions-policy:'; do
             if ! grep -qi "^$c" <<< "$cabeceras"; then
