@@ -20,8 +20,8 @@ on:
       locales:
         description: >-
           Idiomas de una compilación localizada, separados por espacios o saltos de línea (por ejemplo
-          "en es"): cada uno en su carpeta <dist>/<idioma>/ y sin index.html en la raíz. Vacío: una sola
-          web en la raíz
+          "en es" o "pt-BR"): cada uno en su carpeta <dist>/<idioma>/ y sin index.html en la raíz. Vacío
+          (por defecto): web convencional, con index.html en la raíz
         type: string
         default: ""
       ts-oauth-client-id:
@@ -108,8 +108,9 @@ jobs:
             fi
           else
             for idioma in "${idiomas[@]}"; do
-              if [[ ! $idioma =~ ^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$ ]]; then
-                echo "::error::Idioma no válido en locales: $idioma"
+              # La misma regla que forge-desplegar: lo que no la cumple, la Pi lo rechaza.
+              if [[ ! $idioma =~ ^[a-z]{2}(-[A-Z]{2})?$ ]]; then
+                echo "::error::Idioma no válido en locales: $idioma (formato: en, es o pt-BR)"
                 exit 1
               fi
               if [[ ! -f $DIST/$idioma/index.html ]]; then

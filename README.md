@@ -31,7 +31,7 @@ jobs:
       ts-oauth-client-id: ${{ vars.TS_OAUTH_CLIENT_ID }}
       ts-audience: ${{ vars.TS_AUDIENCE }}
       known-hosts: ${{ vars.FORGE_KNOWN_HOSTS }}
-      # locales: en es   # solo en compilaciones localizadas (ver más abajo)
+      # locales: en es   # solo en webs por idiomas; sin esta línea, web convencional (ver más abajo)
 ```
 
 Se fija siempre por SHA completo, con la etiqueta en un comentario, para que Dependabot (ecosistema `github-actions`) proponga las versiones nuevas.
@@ -43,15 +43,21 @@ Se fija siempre por SHA completo, con la etiqueta en un comentario, para que Dep
 - **Variables del repositorio:** `TS_OAUTH_CLIENT_ID` y `TS_AUDIENCE` (credencial federada de Tailscale con `tag:ci`, cuyo *subject* es `repo:<propietario>/<repo>:environment:production`) y `FORGE_KNOWN_HOSTS` (línea de `known_hosts` con la clave de host de la Pi).
 - **En la Pi:** `/srv/www/<sitio>/releases` y el sitio en la lista `SITIOS` de `forge-desplegar`.
 
-## Compilaciones localizadas
+## Web convencional o por idiomas
 
-Con `locales` (idiomas separados por espacios o saltos de línea, por ejemplo `en es`, con guiones y no guiones bajos: `es-419`), la salida tiene una carpeta por idioma (`<dist>/en/`, `<dist>/es/`) y ninguna `index.html` en la raíz, como la i18n de Angular con una compilación por idioma:
+Cada proyecto elige con `locales`; los dos modos conviven y la Pi acepta los dos.
 
+- **Sin `locales` (por defecto): web convencional.** Una sola web con `<dist>/index.html` en la raíz, como en la v1.0.0. No hay que cambiar nada en los proyectos que ya la usan.
+- **Con `locales`: compilación por idiomas**, como la i18n de Angular con una compilación por idioma. La salida tiene una carpeta por idioma (`<dist>/en/`, `<dist>/es/`) y ninguna `index.html` en la raíz.
+
+Con `locales`:
+
+- Los idiomas van separados por espacios o saltos de línea (`en es`) y con el formato `xx` o `xx-XX` (`en`, `es`, `pt-BR`): la misma regla que aplica `forge-desplegar` en la Pi, que rechaza cualquier otro nombre. Por eso `verify` falla ya en el PR con nombres como `es-419` o `zh-Hant`.
 - `verify` exige `<dist>/<idioma>/index.html` para cada idioma, en lugar de `<dist>/index.html`.
 - `version.json` sigue en la raíz de la salida.
 - Después de desplegar, las cabeceras de seguridad se comprueban en la página del primer idioma (`https://<dominio>/<idioma>/`), porque la raíz es una redirección.
 
-El servidor tiene que redirigir la raíz `/` a un idioma, y solo la raíz: `/version.json` se sigue sirviendo tal cual. Eso no lo hace este workflow. Sin `locales`, todo funciona como en la v1.0.0.
+El servidor tiene que redirigir la raíz `/` a un idioma, y solo la raíz: `/version.json` se sigue sirviendo tal cual. Eso no lo hace este workflow: en la Pi lo hace el bloque del sitio en el Caddyfile, que lleva los idiomas escritos uno a uno. **Añadir o quitar un idioma en `locales` obliga a cambiar también ese bloque**, antes de fusionar el cambio en el proyecto.
 
 ## Contrato de scripts de npm
 
