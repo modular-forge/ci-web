@@ -54,6 +54,8 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+    outputs:
+      csp: ${{ steps.csp.outputs.politica }}
     env:
       NG_CLI_ANALYTICS: "false" # la CLI de Angular no envía datos de uso desde el CI
     steps:
@@ -91,6 +93,24 @@ jobs:
 
       - name: Compilar
         run: npm run build
+
+      # Contrato: el script csp, si existe, imprime en una línea la Content-Security-Policy que el
+      # servidor tiene que enviar. Después de desplegar se exige exactamente esa.
+      - name: Política de seguridad esperada (CSP)
+        id: csp
+        run: |
+          set -euo pipefail
+          if ! jq -e '.scripts.csp' package.json > /dev/null; then
+            echo "Sin script csp: no se comprobará la Content-Security-Policy"
+            exit 0
+          fi
+          politica=$(npm run --silent csp | tr -d '\r')
+          if [[ -z $politica || $politica == *$'\n'* ]]; then
+            echo "::error::El script csp tiene que imprimir la política en una sola línea"
+            exit 1
+          fi
+          echo "Política esperada: $politica"
+          echo "politica=$politica" >> "$GITHUB_OUTPUT"
 
       - name: Comprobar la salida y añadir version.json
         env:
@@ -231,6 +251,7 @@ jobs:
           URL: ${{ inputs.url }}
           LOCALES: ${{ inputs.locales }}
           SHA: ${{ github.sha }}
+          CSP: ${{ needs.verify.outputs.csp }}
         run: |
           set -euo pipefail
           url=${URL%/}
@@ -260,5 +281,23 @@ jobs:
               fallo=1
             fi
           done
+          # Con el script csp en el proyecto: exactamente esa política, y una sola vez.
+          if [[ -n $CSP ]]; then
+            mapfile -t servidas < <(tr -d '\r' <<< "$cabeceras" | grep -i '^content-security-policy:' | sed -E 's/^[^:]*:[[:space:]]*//; s/[[:space:]]+$//')
+            if ((${#servidas[@]} == 0)); then
+              echo "::error::Falta la cabecera 'content-security-policy' (esperada: $CSP)"
+              fallo=1
+            elif ((${#servidas[@]} > 1)); then
+              echo "::error::La cabecera 'content-security-policy' llega ${#servidas[@]} veces: el navegador aplicaría todas"
+              fallo=1
+            elif [[ ${servidas[0]} != "$CSP" ]]; then
+              echo "::error::La Content-Security-Policy servida no es la del proyecto: actualiza el Caddyfile de la Pi"
+              echo "Esperada: $CSP"
+              echo "Servida:  ${servidas[0]}"
+              fallo=1
+            else
+              echo "Content-Security-Policy igual a la del proyecto"
+            fi
+          fi
           if ((fallo == 0)); then echo "Cabeceras de seguridad presentes; certificado válido (curl lo verifica)"; fi
           exit "$fallo"
