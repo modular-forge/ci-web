@@ -1,0 +1,55 @@
+# Revisión estática de los workflows de este repositorio con actionlint: expresiones ${{ }},
+# needs y outputs, entradas de workflow_call y de las acciones, y los scripts de run: con
+# shellcheck. No ejecuta nada de los workflows.
+name: Lint
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions: {}
+
+jobs:
+  actionlint:
+    name: actionlint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Binario fijado por versión y SHA-256 (de actionlint_<versión>_checksums.txt de la release).
+      # Dependabot no lo actualiza: al subir de versión, cambiar los dos valores a la vez y
+      # respetar los 7 días desde la publicación.
+      - name: Instalar actionlint
+        env:
+          VERSION: 1.7.12
+          SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          set -euo pipefail
+          fichero="actionlint_${VERSION}_linux_amd64.tar.gz"
+          curl -fsSL --max-time 60 -o "$RUNNER_TEMP/$fichero" \
+            "https://github.com/rhysd/actionlint/releases/download/v$VERSION/$fichero"
+          echo "$SHA256  $RUNNER_TEMP/$fichero" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$fichero" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -version
+
+      - name: Revisar los workflows
+        run: |
+          set -euo pipefail
+          # Sin shellcheck en el PATH, actionlint se salta los scripts sin avisar.
+          if ! command -v shellcheck > /dev/null; then
+            echo "::error::shellcheck no está instalado en el runner"
+            exit 1
+          fi
+          echo "shellcheck $(shellcheck --version | sed -n 's/^version: //p')"
+          # Un error por línea, como anotación en el fichero y la línea del PR. El \n va suelto:
+          # actionlint lo convierte en salto de línea antes de leer la plantilla. Las comillas
+          # simples son a propósito: $err es de la plantilla, no de bash.
+          # shellcheck disable=SC2016
+          "$RUNNER_TEMP/actionlint" -format '{{range $err := .}}::error file={{$err.Filepath}},line={{$err.Line}},col={{$err.Column}}::{{$err.Message}} [{{$err.Kind}}]\n{{end}}'
