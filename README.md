@@ -63,14 +63,24 @@ El servidor tiene que redirigir la raíz `/` a un idioma, y solo la raíz: `/ver
 
 El job `verify` ejecuta estos scripts si existen (`--if-present`), en este orden: `lint`, `lint:styles`, `format:check`, `deps:validate`, `knip`, `type-coverage`, `test:ci`, `i18n:check`. Después, `build` (obligatorio).
 
+### `csp` (opcional): la Content-Security-Policy esperada
+
+Si el proyecto tiene el script `csp`, tiene que imprimir en una sola línea la `Content-Security-Policy` que el servidor debe enviar, por ejemplo desde el mismo módulo del que sale la política del proyecto:
+
+```json
+"csp": "node -e \"import('./scripts/csp.mjs').then((m) => console.log(m.CONTENT_SECURITY_POLICY))\""
+```
+
+Después de desplegar, la cabecera tiene que llegar una sola vez y con exactamente ese valor. La política la envía el servidor (en la Pi, el Caddyfile), así que, si el proyecto la cambia, hay que cambiar el Caddyfile **antes** de fusionar; si no, el despliegue sale pero la comprobación falla y muestra las dos políticas. Sin el script, no se comprueba la `Content-Security-Policy`.
+
 ## Qué hace
 
-1. **`verify`** (en PR y en push): `npm ci`, scripts del contrato, compilación y comprobación de la salida (`index.html` presente, o el de cada idioma con `locales`; sin enlaces simbólicos). Añade `version.json` con el commit y guarda la web como artefacto.
+1. **`verify`** (en PR y en push): `npm ci`, scripts del contrato, compilación y comprobación de la salida (`index.html` presente, o el de cada idioma con `locales`; sin enlaces simbólicos). Añade `version.json` con el commit, lee la política esperada si existe el script `csp` y guarda la web como artefacto.
 2. **`deploy`** (solo con push a `main`, en el entorno `production`):
    - Entra en la tailnet como nodo efímero con `tag:ci`, sin secretos de Tailscale.
    - Sube la web por `rsync` a `entrante/<sitio>.<commit>/` y después la petición a `peticiones/`. La clave solo puede escribir en `/srv/deploy`: ni leer ni borrar.
    - La Pi valida, copia y activa la versión, y avisa por ntfy.
-   - Espera a que `https://<dominio>/version.json` tenga el commit nuevo y comprueba las cabeceras de seguridad.
+   - Espera a que `https://<dominio>/version.json` tenga el commit nuevo y comprueba las cabeceras de seguridad, y la `Content-Security-Policy` si el proyecto tiene el script `csp`.
 
 ## Versiones
 
