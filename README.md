@@ -82,6 +82,12 @@ Después de desplegar, la cabecera tiene que llegar una sola vez y con exactamen
    - La Pi valida, copia y activa la versión, y avisa por ntfy.
    - Espera a que `https://<dominio>/version.json` tenga el commit nuevo y comprueba las cabeceras de seguridad, y la `Content-Security-Policy` si el proyecto tiene el script `csp`.
 
+## Revisión de los workflows
+
+Cada PR y cada push a `main` de este repositorio pasan por [actionlint](https://github.com/rhysd/actionlint) (`.github/workflows/lint.yml`), con shellcheck para los scripts de `run:`. Los errores salen como anotaciones en el fichero y la línea. El binario está fijado por versión y SHA-256 y Dependabot no lo actualiza: se cambia a mano, con los dos valores a la vez.
+
+Para revisar en local antes de subir: el ejecutable de las releases de actionlint (y shellcheck en el `PATH`), desde la raíz del repositorio, sin argumentos.
+
 ## Versiones
 
 Etiquetas `vX.Y.Z`. Un cambio que obligue a tocar el `ci.yml` de los proyectos (entradas nuevas obligatorias, nombres distintos) sube la versión mayor.
