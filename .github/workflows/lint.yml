@@ -48,5 +48,6 @@ jobs:
             exit 1
           fi
           echo "shellcheck $(shellcheck --version | sed -n 's/^version: //p')"
-          # Un error por línea, como anotación en el fichero y la línea del PR.
-          "$RUNNER_TEMP/actionlint" -format '{{range $err := .}}::error file={{$err.Filepath}},line={{$err.Line}},col={{$err.Column}}::{{$err.Message}} [{{$err.Kind}}]{{"\n"}}{{end}}'
+          # Un error por línea, como anotación en el fichero y la línea del PR. El \n va suelto:
+          # actionlint lo convierte en salto de línea antes de leer la plantilla.
+          "$RUNNER_TEMP/actionlint" -format '{{range $err := .}}::error file={{$err.Filepath}},line={{$err.Line}},col={{$err.Column}}::{{$err.Message}} [{{$err.Kind}}]\n{{end}}'
